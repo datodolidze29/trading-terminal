@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import { createChart, CandlestickSeries, UTCTimestamp } from "lightweight-charts";
 import { subscribe } from "@/lib/hyperliquid";
+
 // Shape of one candle as Hyperliquid sends it (prices are strings).
 type HLCandle = {
     t: number; // candle OPEN time, in milliseconds
@@ -18,10 +19,8 @@ type HLCandle = {
     n: number; // number of trades
 };
 
-// Helper: converts a Hyperliquid candle into the format Lightweight Charts wants.
-// Two differences: the chart wants time in SECONDS (Hyperliquid gives ms, so /1000),
-// and it wants prices as NUMBERS (so parseFloat).
-// "as UTCTimestamp" just tells TypeScript "trust me, this number is a timestamp in seconds".
+// Converts a Hyperliquid candle into what Lightweight Charts wants:
+// time in SECONDS (Hyperliquid gives ms) and prices as NUMBERS.
 function toChart(c: HLCandle) {
     return {
         time: (c.t / 1000) as UTCTimestamp,
@@ -33,56 +32,62 @@ function toChart(c: HLCandle) {
 }
 
 export default function Chart({ coin }: { coin: string }) {
-    // useRef gives us a direct handle on the <div> below, once React puts it on the page.
-    // The chart library needs a real DOM element to draw into.
+    // Direct handle on the <div> below; the chart library draws into it.
     const containerRef = useRef<HTMLDivElement>(null);
 
-    // Run once after the component appears.
+    // Runs on mount AND every time `coin` changes.
     useEffect(() => {
-        // Safety check: if the div isn't on the page for some reason, do nothing.
         if (!containerRef.current) return;
 
-        // 1. Create the empty chart inside our div, 400px tall.
+        // NEW: lets the cleanup cancel the history fetch if the coin changes mid-request
+        const controller = new AbortController();
+
+        // 1. Create the empty chart, 400px tall.
         const chart = createChart(containerRef.current, { height: 400 });
 
-        // 2. Add a candlestick series to it. "series" is the thing we feed candles into.
+        // 2. Add a candlestick series: the thing we feed candles into.
         const series = chart.addSeries(CandlestickSeries);
 
-        // 3. Load HISTORY: the last 24 hours of 15-minute candles, over normal HTTP.
-        // async/await lets us wait for the server's answer without freezing the page.
+        // 3. Load HISTORY: the last 24 hours of 15-minute candles over HTTP.
         async function loadCandles() {
-            const endTime = Date.now(); // now, in ms
-            const startTime = endTime - 24 * 60 * 60 * 1000; // 24 hours ago, in ms
+            const endTime = Date.now();
+            const startTime = endTime - 24 * 60 * 60 * 1000;
 
             const res = await fetch("https://api.hyperliquid.xyz/info", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
+                signal: controller.signal, // NEW: fetch stops when controller.abort() is called
                 body: JSON.stringify({
                     type: "candleSnapshot",
-                    req: { coin: coin, interval: "15m", startTime, endTime },
+                    req: { coin, interval: "15m", startTime, endTime },
                 }),
             });
 
-            const data: HLCandle[] = await res.json(); // ~97 candles
+            const data: HLCandle[] = await res.json();
 
-            // .map(toChart) converts every candle, then setData draws them all at once.
-            // setData REPLACES everything, so we only use it once, for history.
+            // setData REPLACES everything, so we use it once, for history.
             series.setData(data.map(toChart));
         }
-        loadCandles();
 
-        const unsubscribe = subscribe({ type: "candle", coin: coin, interval: "15m" }, (data) => {
-            // data is one candle object, so convert it and update the last bar
-            series.update(toChart(data));
+        // NEW: a cancelled fetch throws "AbortError". That's expected, so ignore it.
+        loadCandles().catch((err) => {
+            if (err.name === "AbortError") return;
+            console.error("Failed to load candles", err);
         });
-        // 5. Cleanup when the component is removed: close the connection
-        // and destroy the chart so it doesn't leak memory.
+
+        // 4. Stream LIVE candles through the shared socket.
+        const unsubscribe = subscribe({ type: "candle", coin, interval: "15m" }, (data) => {
+            series.update(toChart(data)); // updates the current bar or adds a new one
+        });
+
+        // 5. Cleanup (on unmount or before the next coin):
         return () => {
-            unsubscribe(); // stop listening to candles (replaces socket.close())
-            chart.remove(); // destroy the chart
+            controller.abort(); // NEW: cancel the old coin's history fetch
+            unsubscribe(); // stop listening to live candles
+            chart.remove(); // destroy the chart so it doesn't leak memory
         };
     }, [coin]);
 
-    // The empty div the chart gets drawn into. ref connects it to containerRef above.
+    // The empty div the chart gets drawn into.
     return <div ref={containerRef} className="w-full" />;
 }
