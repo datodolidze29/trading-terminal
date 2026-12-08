@@ -3,6 +3,7 @@
 // We need the browser because WebSocket, useState and useEffect only exist there.
 
 import { useEffect, useState } from "react";
+import { subscribe } from "@/lib/hyperliquid";
 
 // A TypeScript "type" describes the shape of ONE trade that Hyperliquid sends us.
 // Note: price and size arrive as strings like "97250.5", not numbers.
@@ -24,39 +25,9 @@ export default function Trades() {
     // useEffect runs code AFTER the component appears on screen.
     // The empty [] at the bottom means: run this only ONCE, not on every redraw.
     useEffect(() => {
-        // 1. Open a live connection to Hyperliquid.
-        const socket = new WebSocket("wss://api.hyperliquid.xyz/ws");
-
-        // 2. When the connection is ready, tell the server what we want.
-        socket.onopen = () => {
-            socket.send(
-                // The server only understands text, so we turn the object into a JSON string.
-                JSON.stringify({
-                    method: "subscribe",
-                    subscription: { type: "trades", coin: "BTC" },
-                }),
-            );
-        };
-
-        // 3. This runs EVERY time the server sends us a message.
-        socket.onmessage = (event) => {
-            const msg = JSON.parse(event.data); // text -> JavaScript object
-
-            // The first message is a "subscriptionResponse" (just a confirmation).
-            // If the message isn't trades, ignore it and stop here.
-            if (msg.channel !== "trades") return;
-
-            // msg.data is an ARRAY of new trades.
-            // prev = the list we currently have.
-            // We build a NEW array: new trades first, then the old ones,
-            // then .slice(0, 50) keeps only the newest 50 so the list never grows forever.
-            // We never edit prev directly; React only notices a change when it gets a new array.
-            setTrades((prev) => [...msg.data, ...prev].slice(0, 50));
-        };
-
-        // 4. Cleanup: React runs this when the component is removed from the screen.
-        // Without it, the old connection keeps running hidden in the background.
-        return () => socket.close();
+        return subscribe({ type: "trades", coin: "BTC" }, (data) => {
+            setTrades((prev) => [...data, ...prev].slice(0, 50));
+        });
     }, []);
 
     return (

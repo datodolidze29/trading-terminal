@@ -2,6 +2,7 @@
 // Runs in the browser, because we need WebSocket + React state.
 
 import { useEffect, useState } from "react";
+import { subscribe } from "@/lib/hyperliquid";
 
 // One price level of the order book.
 type Level = {
@@ -26,36 +27,14 @@ export default function OrderBook() {
 
     // Run once when the component appears (empty [] at the bottom).
     useEffect(() => {
-        const socket = new WebSocket("wss://api.hyperliquid.xyz/ws");
-
-        // Subscribe to "l2Book" = the order book for BTC.
-        socket.onopen = () => {
-            socket.send(
-                JSON.stringify({
-                    method: "subscribe",
-                    subscription: { type: "l2Book", coin: "BTC" },
-                }),
-            );
-        };
-
-        socket.onmessage = (event) => {
-            const msg = JSON.parse(event.data);
-
-            // Ignore the subscriptionResponse and anything else that isn't the book.
-            if (msg.channel !== "l2Book") return;
-
-            // Every l2Book message is a FULL snapshot of the book, so we just replace our state.
-            // levels[0] = bids, highest price first
-            // levels[1] = asks, lowest price first
-            // .slice(0, 10) keeps only the 10 closest levels to the current price.
-            setBids(msg.data.levels[0].slice(0, 10));
-            setAsks(msg.data.levels[1].slice(0, 10));
-        };
-
-        // Close the connection when the component is removed.
-        return () => socket.close();
+        // subscribe returns an unsubscribe function, and React runs it as the cleanup
+        return subscribe({ type: "l2Book", coin: "BTC" }, (data) => {
+            // data is what used to be msg.data
+            // levels[0] holds the bids and levels[1] holds the asks; keep the top 10 of each
+            setBids(data.levels[0].slice(0, 10));
+            setAsks(data.levels[1].slice(0, 10));
+        });
     }, []);
-
     // Loading guard: before the first message arrives the lists are empty,
     // and bids[0] would be undefined and crash the math below.
     if (bids.length === 0 || asks.length === 0) {

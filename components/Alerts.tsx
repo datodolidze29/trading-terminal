@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { subscribe } from "@/lib/hyperliquid";
 
 type Alert = {
     id: number;
@@ -15,55 +16,37 @@ export default function Alerts() {
     const prevPriceRef = useRef<number | null>(null);
     const alertsRef = useRef<Alert[]>([]);
     const [currentPrice, setCurrentPrice] = useState<number | null>(null);
-
     useEffect(() => {
-        const socket = new WebSocket("wss://api.hyperliquid.xyz/ws");
-
-        socket.onopen = () => {
-            socket.send(
-                JSON.stringify({
-                    method: "subscribe",
-                    subscription: { type: "trades", coin: "BTC" },
-                }),
-            );
-        };
-
-        socket.onmessage = (event) => {
-            const msg = JSON.parse(event.data);
-
-            if (msg.channel !== "trades") return;
-
-            const newPrice = parseFloat(msg.data[0].px);
+        // same trades stream as Trades.tsx, and the module only subscribes once
+        return subscribe({ type: "trades", coin: "BTC" }, (data) => {
+            // data[0] is the newest trade (it used to be msg.data[0])
+            const newPrice = parseFloat(data[0].px);
             const prevPrice = prevPriceRef.current;
             setCurrentPrice(newPrice);
 
             if (prevPrice !== null) {
+                // read alerts from the ref, so we never see a stale list
                 for (const alert of alertsRef.current) {
                     if (alert.triggered) continue;
 
                     const crossedUp = alert.direction === "above" && prevPrice < alert.price && newPrice >= alert.price;
-
                     const crossedDown =
                         alert.direction === "below" && prevPrice > alert.price && newPrice <= alert.price;
 
                     if (crossedUp || crossedDown) {
                         console.log("ALERT FIRED:", alert);
                         if (Notification.permission === "granted") {
-                            new Notification("BTC price alert", {
-                                body: `BTC is ${alert.direction} ${alert.price} (now ${newPrice})`,
-                            });
+                            new Notification("BTC alert", { body: `BTC crossed ${alert.direction} ${alert.price}` });
                         }
                         setAlerts((prev) => prev.map((a) => (a.id === alert.id ? { ...a, triggered: true } : a)));
                     }
                 }
             }
 
-            prevPriceRef.current = newPrice; // always LAST: save this price for the next message
-        };
-
-        return () => socket.close();
+            // remember this price for the next trade, and always do it last
+            prevPriceRef.current = newPrice;
+        });
     }, []);
-
     useEffect(() => {
         alertsRef.current = alerts;
     }, [alerts]);

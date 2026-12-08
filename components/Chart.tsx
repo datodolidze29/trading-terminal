@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import { createChart, CandlestickSeries, UTCTimestamp } from "lightweight-charts";
-
+import { subscribe } from "@/lib/hyperliquid";
 // Shape of one candle as Hyperliquid sends it (prices are strings).
 type HLCandle = {
     t: number; // candle OPEN time, in milliseconds
@@ -71,34 +71,15 @@ export default function Chart() {
         }
         loadCandles();
 
-        // 4. LIVE updates over WebSocket.
-        const socket = new WebSocket("wss://api.hyperliquid.xyz/ws");
-
-        socket.onopen = () => {
-            socket.send(
-                JSON.stringify({
-                    method: "subscribe",
-                    subscription: { type: "candle", coin: "BTC", interval: "15m" },
-                }),
-            );
-        };
-
-        socket.onmessage = (event) => {
-            const msg = JSON.parse(event.data);
-            if (msg.channel !== "candle") return;
-
-            // msg.data is ONE candle object, not an array.
-            // update() is smart: if a candle with the same time exists, it redraws it
-            // (the live candle moving); if the time is new, it adds a new candle.
-            // We use update, not setData, because setData would wipe the history.
-            series.update(toChart(msg.data));
-        };
-
+        const unsubscribe = subscribe({ type: "candle", coin: "BTC", interval: "15m" }, (data) => {
+            // data is one candle object, so convert it and update the last bar
+            series.update(toChart(data));
+        });
         // 5. Cleanup when the component is removed: close the connection
         // and destroy the chart so it doesn't leak memory.
         return () => {
-            socket.close();
-            chart.remove();
+            unsubscribe(); // stop listening to candles (replaces socket.close())
+            chart.remove(); // destroy the chart
         };
     }, []);
 
