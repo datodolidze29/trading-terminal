@@ -1,6 +1,7 @@
 "use client";
 import Alerts from "@/components/Alerts";
 import Chart from "@/components/Chart";
+import ConnectionStatus from "@/components/ConnectionStatus";
 import OrderBook from "@/components/OrderBook";
 import Trades from "@/components/Trades";
 import { useState } from "react";
@@ -9,7 +10,7 @@ export default function Home() {
     const [coin, setCoin] = useState("BTC"); // NEW: the one source of truth for the coin
     return (
         <main className="p-4">
-            {/* NEW: the switcher */}
+            <ConnectionStatus />
             <select
                 value={coin}
                 onChange={(e) => setCoin(e.target.value)}

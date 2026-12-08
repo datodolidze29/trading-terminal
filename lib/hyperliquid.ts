@@ -20,13 +20,35 @@ const handlers: Record<string, Handler[]> = {}; // now keyed by keyOf(), not typ
 const pending: Subscription[] = [];
 const active: Record<string, Subscription> = {}; // now keyed by keyOf(), not type
 let retryDelay = 1000;
+// Connection status, plus a list of functions to call when it changes
+type Status = "connecting" | "open" | "closed";
+let status: Status = "connecting";
+const statusListeners = new Set<() => void>();
+
+function setStatus(s: Status) {
+    status = s;
+    statusListeners.forEach((listener) => listener()); // tell React "something changed"
+}
+
+export function getStatus(): Status {
+    return status;
+}
+
+export function subscribeStatus(listener: () => void) {
+    statusListeners.add(listener);
+    return () => {
+        statusListeners.delete(listener);
+    }; // unsubscribe
+}
 
 function getSocket(): WebSocket {
     if (socket) return socket;
 
     socket = new WebSocket("wss://api.hyperliquid.xyz/ws");
+    setStatus("connecting");
 
     socket.onopen = () => {
+        setStatus("open");
         for (const sub of pending) {
             socket!.send(JSON.stringify({ method: "subscribe", subscription: sub }));
         }
@@ -44,6 +66,7 @@ function getSocket(): WebSocket {
     };
 
     socket.onclose = () => {
+        setStatus("closed");
         socket = null;
         pending.length = 0;
         pending.push(...Object.values(active));
