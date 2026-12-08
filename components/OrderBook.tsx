@@ -20,21 +20,25 @@ function decimals(price: string) {
     return (price.split(".")[1] || "").length;
 }
 
-export default function OrderBook() {
+export default function OrderBook({ coin }: { coin: string }) {
     // bids = buyers (people wanting to buy), asks = sellers (people wanting to sell)
     const [bids, setBids] = useState<Level[]>([]);
     const [asks, setAsks] = useState<Level[]>([]);
 
     // Run once when the component appears (empty [] at the bottom).
+    // Runs on mount AND every time `coin` changes.
     useEffect(() => {
-        // subscribe returns an unsubscribe function, and React runs it as the cleanup
-        return subscribe({ type: "l2Book", coin: "BTC" }, (data) => {
-            // data is what used to be msg.data
-            // levels[0] holds the bids and levels[1] holds the asks; keep the top 10 of each
+        // Clear the old coin's book once, so we show "Loading..." instead of stale BTC levels
+        setBids([]);
+        setAsks([]);
+
+        // subscribe returns unsubscribe; React runs it as cleanup before the next coin
+        return subscribe({ type: "l2Book", coin }, (data) => {
+            // levels[0] = bids, levels[1] = asks; keep the top 10 of each
             setBids(data.levels[0].slice(0, 10));
             setAsks(data.levels[1].slice(0, 10));
         });
-    }, []);
+    }, [coin]);
     // Loading guard: before the first message arrives the lists are empty,
     // and bids[0] would be undefined and crash the math below.
     if (bids.length === 0 || asks.length === 0) {

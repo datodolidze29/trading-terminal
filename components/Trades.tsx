@@ -16,7 +16,7 @@ type Trade = {
     tid: number; // unique trade id, we use it as React's key
 };
 
-export default function Trades() {
+export default function Trades({ coin }: { coin: string }) {
     // trades    = the list we show on screen
     // setTrades = the ONLY correct way to change that list (it tells React to redraw)
     // <Trade[]> means "an array of Trade objects". It starts empty: []
@@ -25,10 +25,11 @@ export default function Trades() {
     // useEffect runs code AFTER the component appears on screen.
     // The empty [] at the bottom means: run this only ONCE, not on every redraw.
     useEffect(() => {
-        return subscribe({ type: "trades", coin: "BTC" }, (data) => {
+        setTrades([]); // clear the old coin's trades
+        return subscribe({ type: "trades", coin }, (data) => {
             setTrades((prev) => [...data, ...prev].slice(0, 50));
         });
-    }, []);
+    }, [coin]);
 
     return (
         <ul>

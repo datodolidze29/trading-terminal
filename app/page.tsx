@@ -1,30 +1,28 @@
+"use client";
 import Alerts from "@/components/Alerts";
 import Chart from "@/components/Chart";
 import OrderBook from "@/components/OrderBook";
 import Trades from "@/components/Trades";
+import { useState } from "react";
 
 export default function Home() {
+    const [coin, setCoin] = useState("BTC"); // NEW: the one source of truth for the coin
     return (
-        <main className="min-h-screen bg-neutral-950 text-neutral-200 p-4">
-            <h1 className="text-xl font-bold mb-4">Trading Terminal</h1>
-
-            <div className="grid grid-cols-4 gap-4">
-                <section className="col-span-3 rounded-lg border border-neutral-800 bg-neutral-900 p-3">
-                    <Chart />
-                </section>
-
-                <section className="rounded-lg border border-neutral-800 bg-neutral-900 p-3">
-                    <OrderBook />
-                </section>
-
-                <section className="col-span-3 rounded-lg border border-neutral-800 bg-neutral-900 p-3">
-                    <Alerts />
-                </section>
-
-                <section className="h-[400px] overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-900 p-3">
-                    <Trades />
-                </section>
-            </div>
+        <main className="p-4">
+            {/* NEW: the switcher */}
+            <select
+                value={coin}
+                onChange={(e) => setCoin(e.target.value)}
+                className="border p-1 mb-4 bg-black text-white"
+            >
+                <option value="BTC">BTC</option>
+                <option value="ETH">ETH</option>
+                <option value="SOL">SOL</option>
+            </select>
+            <Trades coin={coin} />
+            <OrderBook coin={coin} />
+            <Chart coin={coin} />
+            <Alerts coin={coin} />
         </main>
     );
 }

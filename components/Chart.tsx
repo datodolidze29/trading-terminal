@@ -32,7 +32,7 @@ function toChart(c: HLCandle) {
     };
 }
 
-export default function Chart() {
+export default function Chart({ coin }: { coin: string }) {
     // useRef gives us a direct handle on the <div> below, once React puts it on the page.
     // The chart library needs a real DOM element to draw into.
     const containerRef = useRef<HTMLDivElement>(null);
@@ -59,7 +59,7 @@ export default function Chart() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     type: "candleSnapshot",
-                    req: { coin: "BTC", interval: "15m", startTime, endTime },
+                    req: { coin: coin, interval: "15m", startTime, endTime },
                 }),
             });
 
@@ -71,7 +71,7 @@ export default function Chart() {
         }
         loadCandles();
 
-        const unsubscribe = subscribe({ type: "candle", coin: "BTC", interval: "15m" }, (data) => {
+        const unsubscribe = subscribe({ type: "candle", coin: coin, interval: "15m" }, (data) => {
             // data is one candle object, so convert it and update the last bar
             series.update(toChart(data));
         });
@@ -81,7 +81,7 @@ export default function Chart() {
             unsubscribe(); // stop listening to candles (replaces socket.close())
             chart.remove(); // destroy the chart
         };
-    }, []);
+    }, [coin]);
 
     // The empty div the chart gets drawn into. ref connects it to containerRef above.
     return <div ref={containerRef} className="w-full" />;

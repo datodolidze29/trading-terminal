@@ -9,7 +9,7 @@ type Alert = {
     direction: string;
     triggered: boolean;
 };
-export default function Alerts() {
+export default function Alerts({ coin }: { coin: string }) {
     const [alerts, setAlerts] = useState<Alert[]>([]);
     const [priceInput, setPriceInput] = useState("");
     const [direction, setDirection] = useState("above");
@@ -18,6 +18,7 @@ export default function Alerts() {
     const [currentPrice, setCurrentPrice] = useState<number | null>(null);
     useEffect(() => {
         // same trades stream as Trades.tsx, and the module only subscribes once
+        prevPriceRef.current = null; // new coin: forget the old price, or we'd detect a fake crash
         return subscribe({ type: "trades", coin: "BTC" }, (data) => {
             // data[0] is the newest trade (it used to be msg.data[0])
             const newPrice = parseFloat(data[0].px);
@@ -75,7 +76,7 @@ export default function Alerts() {
 
     return (
         <div>
-            BTC: {currentPrice}
+            BTC: {currentPrice}` to `{coin}: {currentPrice}
             <input
                 type="number"
                 value={priceInput}
