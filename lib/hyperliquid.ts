@@ -1,38 +1,46 @@
-// A handler is any function that receives the message data.
 type Handler = (data: any) => void;
-
-// What a subscription looks like, e.g. { type: "trades", coin: "BTC" }
 type Subscription = { type: string; coin: string; interval?: string };
 
-// The ONE socket for the whole app. null = not created yet.
 let socket: WebSocket | null = null;
-
-// Who wants which channel, e.g. { trades: [fnA, fnB], l2Book: [fnC] }
 const handlers: Record<string, Handler[]> = {};
-
-// Subscriptions requested before the socket finished connecting.
 const pending: Subscription[] = [];
 
+// NEW: every channel someone listens to, so we can re-subscribe after a reconnect
+const active: Record<string, Subscription> = {};
+
+// NEW: how long to wait before reconnecting (grows after each failure)
+let retryDelay = 1000;
+
 function getSocket(): WebSocket {
-    // Already created? Reuse it. This line is what makes it ONE socket.
     if (socket) return socket;
 
     socket = new WebSocket("wss://api.hyperliquid.xyz/ws");
+    (window as any).hlSocket = socket; // NEW: TEST ONLY, lets you close it from the console
 
-    // Once connected, send every subscription that was waiting.
     socket.onopen = () => {
         for (const sub of pending) {
             socket!.send(JSON.stringify({ method: "subscribe", subscription: sub }));
         }
-        pending.length = 0; // empty the waiting list
+        pending.length = 0;
+        retryDelay = 1000; // NEW: connected fine, so reset the delay
     };
 
-    // Every message: find who wants this channel and call each of them.
     socket.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         const list = handlers[msg.channel];
-        if (!list) return; // nobody wants it (e.g. subscriptionResponse)
+        if (!list) return;
         for (const handler of list) handler(msg.data);
+    };
+
+    // NEW: the connection died
+    socket.onclose = () => {
+        socket = null; // forget the dead socket so getSocket() makes a new one
+        pending.length = 0; // clear the waiting list
+        pending.push(...Object.values(active)); // queue every active channel again
+        if (pending.length === 0) return; // nobody listening, so don't reconnect
+        console.log(`reconnecting in ${retryDelay}ms`);
+        setTimeout(getSocket, retryDelay); // try again after the delay
+        retryDelay = Math.min(retryDelay * 2, 30000); // 1s, 2s, 4s... max 30s
     };
 
     return socket;
@@ -40,36 +48,28 @@ function getSocket(): WebSocket {
 
 export function subscribe(sub: Subscription, handler: Handler) {
     const ws = getSocket();
-
-    // Is this the first component asking for this channel?
     const isFirst = !handlers[sub.type] || handlers[sub.type].length === 0;
 
-    // Make sure the list exists, then add this component's function to it.
     if (!handlers[sub.type]) handlers[sub.type] = [];
     handlers[sub.type].push(handler);
 
-    // Only the first subscriber tells the server.
     if (isFirst) {
+        active[sub.type] = sub; // NEW: remember this channel
         if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ method: "subscribe", subscription: sub })); // ready: send now
+            ws.send(JSON.stringify({ method: "subscribe", subscription: sub }));
         } else {
-            pending.push(sub); // still connecting: onopen will send it
+            pending.push(sub);
         }
     }
 
-    // Give the caller a function that undoes this subscription.
     return () => {
-        // Keep every handler except this one.
         handlers[sub.type] = handlers[sub.type].filter((h) => h !== handler);
 
-        // Nobody left listening?
         if (handlers[sub.type].length === 0) {
+            delete active[sub.type]; // NEW: nobody wants it anymore
             if (socket?.readyState === WebSocket.OPEN) {
-                // Connected: tell the server to stop sending.
                 socket.send(JSON.stringify({ method: "unsubscribe", subscription: sub }));
             } else {
-                // Not connected yet: remove it from the waiting list instead,
-                // so onopen doesn't subscribe to something nobody wants.
                 const i = pending.findIndex((p) => p.type === sub.type);
                 if (i !== -1) pending.splice(i, 1);
             }
