@@ -23,8 +23,8 @@ export default function Alerts({ coin }: { coin: string }) {
 
     // Live price for the selected coin (display only; the backend does the checking now)
     useEffect(() => {
-        setCurrentPrice(null);
-        return subscribe({ type: "trades", coin }, (data) => {
+        return subscribe<{ px: string }[]>({ type: "trades", coin }, (data) => {
+            // NEW: <{ px: string }[]>
             setCurrentPrice(parseFloat(data[0].px));
         });
     }, [coin]);

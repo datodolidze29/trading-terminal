@@ -1,5 +1,4 @@
 "use client";
-// Runs in the browser, because we need WebSocket + React state.
 
 import { useEffect, useState } from "react";
 import { subscribe } from "@/lib/hyperliquid";
@@ -11,77 +10,53 @@ type Level = {
     n: number; // how many separate orders make up that size
 };
 
-// Helper: counts how many digits a price has after the dot.
-// "97250.5" -> 1, "0.0123" -> 4, "97250" -> 0
-// We use it so the spread is shown with the same precision as the prices.
+// NEW: what one l2Book message looks like: [bids, asks]
+type Book = { coin: string; levels: [Level[], Level[]] };
+
+// Digits after the dot: "97250.5" -> 1, "0.0123" -> 4, "97250" -> 0
 function decimals(price: string) {
-    // split(".") breaks "97250.5" into ["97250", "5"].
-    // [1] is the part after the dot. If there is no dot, use "" so length is 0.
     return (price.split(".")[1] || "").length;
 }
 
 export default function OrderBook({ coin }: { coin: string }) {
-    // bids = buyers (people wanting to buy), asks = sellers (people wanting to sell)
     const [bids, setBids] = useState<Level[]>([]);
     const [asks, setAsks] = useState<Level[]>([]);
 
-    // Run once when the component appears (empty [] at the bottom).
-    // Runs on mount AND every time `coin` changes.
+    // Resubscribes when `coin` changes; the key in page.tsx gives us fresh empty state per coin
     useEffect(() => {
-        // Clear the old coin's book once, so we show "Loading..." instead of stale BTC levels
-        setBids([]);
-        setAsks([]);
-
-        // subscribe returns unsubscribe; React runs it as cleanup before the next coin
-        return subscribe({ type: "l2Book", coin }, (data) => {
-            // levels[0] = bids, levels[1] = asks; keep the top 10 of each
-            setBids(data.levels[0].slice(0, 10));
-            setAsks(data.levels[1].slice(0, 10));
+        return subscribe<Book>({ type: "l2Book", coin }, (data) => {
+            // NEW: <Book>
+            setBids(data.levels[0].slice(0, 10)); // top 10 bids
+            setAsks(data.levels[1].slice(0, 10)); // top 10 asks
         });
     }, [coin]);
-    // Loading guard: before the first message arrives the lists are empty,
-    // and bids[0] would be undefined and crash the math below.
+
+    // Before the first message the lists are empty, and bids[0] would crash the math
     if (bids.length === 0 || asks.length === 0) {
         return <p>Loading order book...</p>;
     }
 
-    // Best bid = highest price a buyer pays. Best ask = lowest price a seller accepts.
-    // parseFloat turns the price strings into numbers so we can do math.
     const bestBid = parseFloat(bids[0].px);
     const bestAsk = parseFloat(asks[0].px);
-
-    // The spread is the gap between best ask and best bid.
     const spread = bestAsk - bestBid;
-
-    // Mid price = exactly halfway between them.
     const mid = (bestAsk + bestBid) / 2;
-
-    // Spread in basis points (bps). 1 bps = 0.01%.
-    // It lets you compare spreads across coins with very different prices.
-    const bps = (spread / mid) * 10000;
-
-    // Use the larger number of decimals of the two prices, so we never round away real digits.
+    const bps = (spread / mid) * 10000; // 1 bps = 0.01%
     const count = Math.max(decimals(bids[0].px), decimals(asks[0].px));
 
     return (
         <div>
-            {/* ASKS: Hyperliquid sends lowest first, but on screen the lowest ask must sit
-          just above the spread, so we reverse them.
-          [...asks] makes a COPY first, because .reverse() would change the original
-          state array, and we must never mutate state directly. */}
+            {/* Asks arrive lowest first; reverse a COPY so the lowest sits just above the spread */}
             {[...asks].reverse().map((level) => (
                 <div key={level.px} className="text-red-500">
                     {level.px} | {level.sz} | {level.n} orders
                 </div>
             ))}
 
-            {/* SPREAD in the middle. The parentheses matter: (spread).toFixed applies to the
-          whole result. toFixed(count) rounds away floating-point noise like 0.99999997 */}
             <div className="font-bold my-1">
                 Spread: {spread.toFixed(count)} ({bps.toFixed(2)} bps)
             </div>
 
-            {/* BIDS: already highest first, which is exactly how they should appear under the spread. */}
+            {/* Bids are already highest first */}
             {bids.map((level) => (
                 <div key={level.px} className="text-green-500">
                     {level.px} | {level.sz} | {level.n} orders

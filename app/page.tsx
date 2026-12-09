@@ -22,10 +22,10 @@ export default function Home() {
                 <option value="ETH">ETH</option>
                 <option value="SOL">SOL</option>
             </select>
-            <Trades coin={coin} />
-            <OrderBook coin={coin} />
+            <Trades key={`trades-${coin}`} coin={coin} />
+            <OrderBook key={`trades-${coin}`} coin={coin} />
             <Chart coin={coin} />
-            <Alerts coin={coin} />
+            <Alerts key={`alerts-${coin}`} coin={coin} />
         </main>
     );
 }

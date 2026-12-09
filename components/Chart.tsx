@@ -76,8 +76,9 @@ export default function Chart({ coin }: { coin: string }) {
         });
 
         // 4. Stream LIVE candles through the shared socket.
-        const unsubscribe = subscribe({ type: "candle", coin, interval: "15m" }, (data) => {
-            series.update(toChart(data)); // updates the current bar or adds a new one
+        const unsubscribe = subscribe<HLCandle>({ type: "candle", coin, interval: "15m" }, (data) => {
+            // NEW: <HLCandle>
+            series.update(toChart(data));
         });
 
         // 5. Cleanup (on unmount or before the next coin):
