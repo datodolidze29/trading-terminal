@@ -5,12 +5,14 @@ import ConnectionStatus from "@/components/ConnectionStatus";
 import OrderBook from "@/components/OrderBook";
 import Trades from "@/components/Trades";
 import { useState } from "react";
+import BackendTicker from "@/components/BackendTicker";
 
 export default function Home() {
     const [coin, setCoin] = useState("BTC"); // NEW: the one source of truth for the coin
     return (
         <main className="p-4">
             <ConnectionStatus />
+            <BackendTicker />
             <select
                 value={coin}
                 onChange={(e) => setCoin(e.target.value)}
