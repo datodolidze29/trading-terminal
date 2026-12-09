@@ -75,30 +75,65 @@ export default function Alerts({ coin }: { coin: string }) {
     const visible = alerts.filter((a) => a.coin === coin);
 
     return (
-        <div>
-            {coin}: {currentPrice}
-            {error && <p className="text-red-500">{error}</p>}
-            <input
-                type="number"
-                value={priceInput}
-                onChange={(e) => setPriceInput(e.target.value)}
-                placeholder="Target Price"
-                className="border p-1 text-white"
-            />
-            <select value={direction} onChange={(e) => setDirection(e.target.value)}>
-                <option value="above">above</option>
-                <option value="below">below</option>
-            </select>
-            <button onClick={addAlert} className="border px-2">
-                Add Alert
-            </button>
-            <ul className="mt-2">
-                {visible.map((alert) => (
-                    <li key={alert.id}>
-                        {alert.coin} {alert.direction} {alert.price} {alert.triggered && " TRIGGERED"}
-                        <button className="cursor-pointer ml-2" onClick={() => removeAlert(alert.id)}>
-                            DELETE
-                        </button>
+        <div className="flex flex-col gap-6 text-sm lg:flex-row lg:items-start">
+            {/* Left: create an alert */}
+            <div className="flex flex-col gap-3 lg:w-80">
+                <div className="flex items-baseline justify-between">
+                    <span className="text-xs text-zinc-500">{coin} last price</span>
+                    <span className="text-lg font-semibold tabular-nums text-white">{currentPrice ?? "—"}</span>
+                </div>
+                <div className="flex gap-2">
+                    <input
+                        type="number"
+                        value={priceInput}
+                        onChange={(e) => setPriceInput(e.target.value)}
+                        placeholder="Target price"
+                        className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0b0e11] px-3 py-2 text-white outline-none focus:border-emerald-500/50"
+                    />
+                    <select
+                        value={direction}
+                        onChange={(e) => setDirection(e.target.value)}
+                        className="rounded-md border border-white/10 bg-[#0b0e11] px-2 py-2 text-white"
+                    >
+                        <option value="above">above</option>
+                        <option value="below">below</option>
+                    </select>
+                </div>
+                <button
+                    onClick={addAlert}
+                    className="rounded-md bg-emerald-500 py-2 font-semibold text-black transition-colors hover:bg-emerald-400"
+                >
+                    Add alert
+                </button>
+                {error && <p className="text-xs text-rose-400">{error}</p>}
+            </div>
+
+            {/* Right: the list */}
+            <ul className="flex-1 divide-y divide-white/5">
+                {visible.length === 0 && <li className="py-2 text-xs text-zinc-500">No alerts for {coin} yet.</li>}
+                {visible.map((a) => (
+                    <li key={a.id} className="flex items-center justify-between py-2 tabular-nums">
+                        <span>
+                            <span className="text-zinc-400">{a.coin}</span>{" "}
+                            {a.direction === "above" ? "↑ above" : "↓ below"}{" "}
+                            <span className="text-white">{a.price}</span>
+                        </span>
+                        <div className="flex items-center gap-3">
+                            <span
+                                className={`rounded px-2 py-0.5 text-xs ${
+                                    a.triggered ? "bg-amber-500/15 text-amber-400" : "bg-white/5 text-zinc-400"
+                                }`}
+                            >
+                                {a.triggered ? "Triggered" : "Watching"}
+                            </span>
+                            <button
+                                onClick={() => removeAlert(a.id)}
+                                aria-label="Delete alert"
+                                className="text-zinc-500 transition-colors hover:text-rose-400"
+                            >
+                                ✕
+                            </button>
+                        </div>
                     </li>
                 ))}
             </ul>

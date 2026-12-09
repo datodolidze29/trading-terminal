@@ -19,17 +19,33 @@ export default function Trades({ coin }: { coin: string }) {
     useEffect(() => {
         // NEW: <Trade[]> = "each message is an array of Trade", so data is typed, not unknown
         return subscribe<Trade[]>({ type: "trades", coin }, (data) => {
-            setTrades((prev) => [...data, ...prev].slice(0, 50));
+            setTrades((prev) => {
+                const seen = new Set(prev.map((t) => t.tid)); // NEW: tids already on screen
+                const fresh = data.filter((t) => !seen.has(t.tid)); // NEW: keep only new trades
+                return [...fresh, ...prev].slice(0, 50);
+            });
         });
     }, [coin]);
 
     return (
-        <ul>
-            {trades.map((trade) => (
-                <li key={trade.tid} className={trade.side === "B" ? "text-green-500" : "text-red-500"}>
-                    {new Date(trade.time).toLocaleTimeString()} | {trade.px} | {trade.sz}
-                </li>
-            ))}
-        </ul>
+        <div className="flex h-full flex-col text-xs tabular-nums">
+            <div className="grid grid-cols-3 pb-2 text-zinc-500">
+                <span>Price</span>
+                <span className="text-right">Size</span>
+                <span className="text-right">Time</span>
+            </div>
+            {trades.length === 0 && <p className="text-zinc-500">Waiting for trades...</p>}
+            <ul className="min-h-0 flex-1 overflow-y-auto">
+                {trades.map((t) => (
+                    <li key={t.tid} className="grid grid-cols-3 py-0.5">
+                        <span className={t.side === "B" ? "text-emerald-400" : "text-rose-400"}>{t.px}</span>
+                        <span className="text-right text-zinc-300">{t.sz}</span>
+                        <span className="text-right text-zinc-500">
+                            {new Date(t.time).toLocaleTimeString([], { hour12: false })}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }

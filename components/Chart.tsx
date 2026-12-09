@@ -43,10 +43,21 @@ export default function Chart({ coin }: { coin: string }) {
         const controller = new AbortController();
 
         // 1. Create the empty chart, 400px tall.
-        const chart = createChart(containerRef.current, { height: 400 });
+        const chart = createChart(containerRef.current, {
+            autoSize: true, // fills its container and resizes with the window
+            layout: { background: { color: "transparent" }, textColor: "#71717a" },
+            grid: { vertLines: { color: "rgba(255,255,255,0.04)" }, horzLines: { color: "rgba(255,255,255,0.04)" } },
+            rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
+            timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true },
+        });
 
-        // 2. Add a candlestick series: the thing we feed candles into.
-        const series = chart.addSeries(CandlestickSeries);
+        const series = chart.addSeries(CandlestickSeries, {
+            upColor: "#10b981",
+            downColor: "#f43f5e",
+            wickUpColor: "#10b981",
+            wickDownColor: "#f43f5e",
+            borderVisible: false,
+        });
 
         // 3. Load HISTORY: the last 24 hours of 15-minute candles over HTTP.
         async function loadCandles() {

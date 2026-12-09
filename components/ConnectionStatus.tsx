@@ -1,18 +1,22 @@
 "use client";
+
 import { useSyncExternalStore } from "react";
 import { getStatus, subscribeStatus } from "@/lib/hyperliquid";
 
-export default function ConnectionStatus() {
-    // React calls subscribeStatus to listen, and getStatus to read the current value.
-    // The 3rd argument is the value used during server rendering (no socket on the server).
-    const status = useSyncExternalStore(subscribeStatus, getStatus, () => "connecting");
+const STYLES = {
+    open: { dot: "bg-emerald-400", label: "Live" },
+    connecting: { dot: "bg-amber-400 animate-pulse", label: "Connecting" },
+    closed: { dot: "bg-rose-500", label: "Offline" },
+} as const;
 
-    const color = status === "open" ? "bg-green-500" : status === "connecting" ? "bg-yellow-500" : "bg-red-500";
+export default function ConnectionStatus() {
+    const status = useSyncExternalStore(subscribeStatus, getStatus, () => "connecting" as const);
+    const s = STYLES[status];
 
     return (
-        <div className="flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full ${color}`} />
-            {status}
+        <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <span className={`h-2 w-2 rounded-full ${s.dot}`} />
+            {s.label}
         </div>
     );
 }
